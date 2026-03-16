@@ -5,6 +5,55 @@ import { getSeedAdminPassword } from "../src/lib/security-env";
 
 const prisma = new PrismaClient();
 
+type SeedVariant = {
+  name: string;
+  sku: string;
+  regularPrice: number;
+  transferPrice: number;
+  stock: number;
+  materialId?: string;
+  devotionId?: string;
+};
+
+type SeedProduct = {
+  name: string;
+  slug: string;
+  description: string;
+  line: ProductLine;
+  sku: string;
+  regularPrice: number;
+  transferPrice: number;
+  baseStock: number;
+  installmentsText: string;
+  dimensions: string;
+  weightGrams: number;
+  careInstructions: string;
+  categories: string[];
+  collections: string[];
+  materials: string[];
+  devotions: string[];
+  variants?: SeedVariant[];
+};
+
+function getProductSeedData(item: SeedProduct) {
+  return {
+    name: item.name,
+    description: item.description,
+    line: item.line,
+    status: ProductStatus.PUBLISHED,
+    sku: item.sku,
+    regularPrice: item.regularPrice,
+    transferPrice: item.transferPrice,
+    baseStock: item.baseStock,
+    installmentsText: item.installmentsText,
+    dimensions: item.dimensions,
+    weightGrams: item.weightGrams,
+    careInstructions: item.careInstructions,
+    inventoryPolicy: InventoryPolicy.DENY,
+    isFeatured: true,
+  };
+}
+
 async function main() {
   const passwordHash = await bcrypt.hash(getSeedAdminPassword(), 10);
 
@@ -32,7 +81,7 @@ async function main() {
     prisma.devotion.upsert({ where: { slug: "san-benito" }, update: {}, create: { name: "San Benito", slug: "san-benito" } }),
   ]);
 
-  const products = [
+  const products: SeedProduct[] = [
     {
       name: "Virgen de la Dulce Espera",
       slug: "virgen-dulce-espera-resina",
@@ -137,36 +186,10 @@ async function main() {
   for (const item of products) {
     const product = await prisma.product.upsert({
       where: { slug: item.slug },
-      update: {
-        name: item.name,
-        description: item.description,
-        line: item.line,
-        status: ProductStatus.PUBLISHED,
-        sku: item.sku,
-        regularPrice: item.regularPrice,
-        transferPrice: item.transferPrice,
-        installmentsText: item.installmentsText,
-        dimensions: item.dimensions,
-        weightGrams: item.weightGrams,
-        careInstructions: item.careInstructions,
-        inventoryPolicy: InventoryPolicy.DENY,
-        isFeatured: true,
-      },
+      update: getProductSeedData(item),
       create: {
-        name: item.name,
         slug: item.slug,
-        description: item.description,
-        line: item.line,
-        status: ProductStatus.PUBLISHED,
-        sku: item.sku,
-        regularPrice: item.regularPrice,
-        transferPrice: item.transferPrice,
-        installmentsText: item.installmentsText,
-        dimensions: item.dimensions,
-        weightGrams: item.weightGrams,
-        careInstructions: item.careInstructions,
-        inventoryPolicy: InventoryPolicy.DENY,
-        isFeatured: true,
+        ...getProductSeedData(item),
       },
     });
 

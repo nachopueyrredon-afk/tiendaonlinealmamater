@@ -1,5 +1,12 @@
 import { ProductLine, ProductStatus, type Prisma } from "@prisma/client";
 
+import {
+  categories as demoCategories,
+  collections as demoCollections,
+  devotions as demoDevotions,
+  materials as demoMaterials,
+  products as demoProducts,
+} from "@/lib/demo-data";
 import { prisma } from "@/lib/prisma";
 import type { StoreProduct } from "@/types/store";
 
@@ -29,6 +36,120 @@ const productInclude = {
 } satisfies Prisma.ProductInclude;
 
 type ProductRecord = Prisma.ProductGetPayload<{ include: typeof productInclude }>;
+
+function isDatabaseUnavailable(error: unknown) {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    return error.code === "P1001";
+  }
+
+  return (
+    error instanceof Error &&
+    (error.message.includes("Can't reach database server") || error.message.includes("max clients reached"))
+  );
+}
+
+async function withStorefrontFallback<T>(query: () => Promise<T>, fallback: () => T | Promise<T>) {
+  try {
+    return await query();
+  } catch (error) {
+    if (isDatabaseUnavailable(error)) {
+      console.warn("Storefront database unavailable, using demo data fallback.");
+      return await fallback();
+    }
+
+    throw error;
+  }
+}
+
+function filterDemoProducts(
+  products: StoreProduct[],
+  params: {
+    q?: string;
+    categoria?: string;
+    linea?: string;
+    advocacion?: string;
+    material?: string;
+    precio?: string;
+    stock?: string;
+  }
+) {
+  return products.filter((product) => {
+    if (params.q) {
+      const query = params.q.toLowerCase();
+      const matchesQuery =
+        product.name.toLowerCase().includes(query) ||
+        product.description.toLowerCase().includes(query) ||
+        product.collections.some((collection) => collection.toLowerCase().includes(query));
+
+      if (!matchesQuery) return false;
+    }
+
+    if (params.categoria && !product.categories.includes(params.categoria)) {
+      return false;
+    }
+
+    if (params.linea && Object.values(ProductLine).includes(params.linea as ProductLine) && product.line !== params.linea) {
+      return false;
+    }
+
+    if (params.advocacion && !product.devotions.includes(params.advocacion)) {
+      return false;
+    }
+
+    if (params.material) {
+      const matchesMaterial =
+        product.materials.includes(params.material) || product.variants.some((variant) => variant.material === params.material);
+
+      if (!matchesMaterial) return false;
+    }
+
+    if (params.precio === "0-90000" && product.transferPrice > 90000) {
+      return false;
+    }
+
+    if (params.precio === "90000-150000" && (product.transferPrice <= 90000 || product.transferPrice > 150000)) {
+      return false;
+    }
+
+    if (params.precio === "150000+" && product.transferPrice <= 150000) {
+      return false;
+    }
+
+    if (params.stock === "disponible" && product.stock <= 0) {
+      return false;
+    }
+
+    return true;
+  });
+}
+
+function getFallbackCategoryRecords() {
+  const now = new Date();
+
+  return demoCategories.map((category) => ({
+    ...category,
+    description: category.description,
+    seoTitle: null,
+    seoDescription: null,
+    createdAt: now,
+    updatedAt: now,
+    parentId: null,
+  }));
+}
+
+function getFallbackCollectionRecords() {
+  const now = new Date();
+
+  return demoCollections.map((collection) => ({
+    ...collection,
+    description: collection.description,
+    seoTitle: null,
+    seoDescription: null,
+    isFeatured: collection.featured ?? false,
+    createdAt: now,
+    updatedAt: now,
+  }));
+}
 
 function fallbackImages(product: ProductRecord) {
   if (product.images.length > 0) {
@@ -96,37 +217,52 @@ function mapProduct(product: ProductRecord): StoreProduct {
 }
 
 export async function getPublishedProducts() {
-  const products = await prisma.product.findMany({
-    where: { status: ProductStatus.PUBLISHED },
-    include: productInclude,
-    orderBy: [{ isFeatured: "desc" }, { createdAt: "desc" }],
-  });
+  return withStorefrontFallback(
+    async () => {
+      const products = await prisma.product.findMany({
+        where: { status: ProductStatus.PUBLISHED },
+        include: productInclude,
+        orderBy: [{ isFeatured: "desc" }, { createdAt: "desc" }],
+      });
 
-  return products.map(mapProduct);
+      return products.map(mapProduct);
+    },
+    () => demoProducts
+  );
 }
 
 export async function getFeaturedProducts(limit = 4) {
-  const products = await prisma.product.findMany({
-    where: { status: ProductStatus.PUBLISHED, isFeatured: true },
-    include: productInclude,
-    orderBy: [{ createdAt: "desc" }],
-    take: limit,
-  });
+  return withStorefrontFallback(
+    async () => {
+      const products = await prisma.product.findMany({
+        where: { status: ProductStatus.PUBLISHED, isFeatured: true },
+        include: productInclude,
+        orderBy: [{ createdAt: "desc" }],
+        take: limit,
+      });
 
-  return products.map(mapProduct);
+      return products.map(mapProduct);
+    },
+    () => demoProducts.filter((product) => product.featured).slice(0, limit)
+  );
 }
 
 export async function getProductBySlug(slug: string) {
-  const product = await prisma.product.findUnique({
-    where: { slug },
-    include: productInclude,
-  });
+  return withStorefrontFallback(
+    async () => {
+      const product = await prisma.product.findUnique({
+        where: { slug },
+        include: productInclude,
+      });
 
-  if (!product || product.status !== ProductStatus.PUBLISHED) {
-    return null;
-  }
+      if (!product || product.status !== ProductStatus.PUBLISHED) {
+        return null;
+      }
 
-  return mapProduct(product);
+      return mapProduct(product);
+    },
+    () => demoProducts.find((product) => product.slug === slug) ?? null
+  );
 }
 
 export async function getRelatedProducts(slug: string, limit = 3) {
@@ -205,44 +341,70 @@ export async function filterProducts(params: {
     ];
   }
 
-  const products = await prisma.product.findMany({
-    where,
-    include: productInclude,
-    orderBy: [{ isFeatured: "desc" }, { createdAt: "desc" }],
-  });
+  return withStorefrontFallback(
+    async () => {
+      const products = await prisma.product.findMany({
+        where,
+        include: productInclude,
+        orderBy: [{ isFeatured: "desc" }, { createdAt: "desc" }],
+      });
 
-  return products.map(mapProduct);
+      return products.map(mapProduct);
+    },
+    () => filterDemoProducts(demoProducts, params)
+  );
 }
 
 export async function getCatalogFilters() {
-  const [categories, collections, materials, devotions] = await Promise.all([
-    prisma.category.findMany({ orderBy: { name: "asc" } }),
-    prisma.collection.findMany({ orderBy: { name: "asc" } }),
-    prisma.material.findMany({ orderBy: { name: "asc" } }),
-    prisma.devotion.findMany({ orderBy: { name: "asc" } }),
-  ]);
+  return withStorefrontFallback(async () => {
+    const [categories, collections, materials, devotions] = await Promise.all([
+      prisma.category.findMany({ orderBy: { name: "asc" } }),
+      prisma.collection.findMany({ orderBy: { name: "asc" } }),
+      prisma.material.findMany({ orderBy: { name: "asc" } }),
+      prisma.devotion.findMany({ orderBy: { name: "asc" } }),
+    ]);
 
-  return {
-    categories,
-    collections,
-    materials: materials.map((item) => item.name),
-    devotions: devotions.map((item) => item.name),
+    return {
+      categories,
+      collections,
+      materials: materials.map((item) => item.name),
+      devotions: devotions.map((item) => item.name),
+      priceRanges: [
+        { label: "Hasta $90.000", min: 0, max: 90000 },
+        { label: "$90.000 - $150.000", min: 90000, max: 150000 },
+        { label: "$150.000+", min: 150000 },
+      ],
+    };
+  }, () => ({
+    categories: getFallbackCategoryRecords(),
+    collections: getFallbackCollectionRecords(),
+    materials: demoMaterials,
+    devotions: demoDevotions,
     priceRanges: [
       { label: "Hasta $90.000", min: 0, max: 90000 },
       { label: "$90.000 - $150.000", min: 90000, max: 150000 },
       { label: "$150.000+", min: 150000 },
     ],
-  };
+  }));
 }
 
 export async function getCollections() {
-  return prisma.collection.findMany({ orderBy: [{ isFeatured: "desc" }, { name: "asc" }] });
+  return withStorefrontFallback(
+    () => prisma.collection.findMany({ orderBy: [{ isFeatured: "desc" }, { name: "asc" }] }),
+    () => getFallbackCollectionRecords()
+  );
 }
 
 export async function getHomeBlocks() {
-  return prisma.homeBlock.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } });
+  return withStorefrontFallback(
+    () => prisma.homeBlock.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
+    () => []
+  );
 }
 
 export async function getHomeBlockByKey(key: string) {
-  return prisma.homeBlock.findUnique({ where: { key } });
+  return withStorefrontFallback(
+    () => prisma.homeBlock.findUnique({ where: { key } }),
+    () => null
+  );
 }
