@@ -2,9 +2,11 @@ import { redirect } from "next/navigation";
 
 import { CheckoutForm } from "@/app/checkout/checkout-form";
 import { getCartDetail } from "@/lib/cart";
+import { getStoreShippingMethods } from "@/lib/shipping";
 
 export default async function CheckoutPage() {
   const cart = await getCartDetail();
+  const shippingMethods = await getStoreShippingMethods();
 
   if (cart.items.length === 0) {
     redirect("/carrito");
@@ -29,7 +31,7 @@ export default async function CheckoutPage() {
           </div>
         </div>
       </div>
-      <CheckoutForm cart={cart} />
+      <CheckoutForm cart={cart} shippingMethods={shippingMethods} />
     </section>
   );
 }

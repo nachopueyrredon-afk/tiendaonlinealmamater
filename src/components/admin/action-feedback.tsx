@@ -11,6 +11,7 @@ const feedbackMessages: Record<string, string> = {
   "home-block-saved": "Bloque del home guardado.",
   "home-block-toggled": "Estado del bloque actualizado.",
   "site-page-saved": "Pagina institucional guardada.",
+  "shipping-method-saved": "Configuracion de envio guardada.",
 };
 
 export function ActionFeedback({ feedback }: { feedback?: string }) {

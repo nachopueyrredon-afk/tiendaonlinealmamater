@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Menu, ShoppingBag, UserRound } from "lucide-react";
 
+import { BrandLogo } from "@/components/layout/brand-logo";
 import { getCartDetail } from "@/lib/cart";
-import { primaryNavigation, siteConfig } from "@/lib/site";
+import { primaryNavigation } from "@/lib/site";
 
 export async function Header() {
   const cart = await getCartDetail();
@@ -11,10 +12,7 @@ export async function Header() {
     <header className="sticky top-0 z-40 border-b border-brand-900/10 bg-paper/90 backdrop-blur">
       <div className="mx-auto max-w-7xl px-6 py-4 lg:px-8">
         <div className="flex items-center justify-between gap-4">
-          <Link href="/" className="flex min-w-0 flex-col">
-            <span className="font-serif text-[1.7rem] tracking-[0.18em] text-brand-900 sm:text-[2rem] sm:tracking-[0.22em]">{siteConfig.name}</span>
-            <span className="eyebrow text-[10px] uppercase text-brand-700/80">{siteConfig.tagline}</span>
-          </Link>
+          <BrandLogo compact className="min-w-0" />
 
           <nav className="hidden items-center gap-8 text-sm tracking-[0.08em] text-brand-900/80 md:flex">
             {primaryNavigation.map((item) => (
@@ -24,7 +22,7 @@ export async function Header() {
             ))}
           </nav>
 
-          <div className="flex items-center gap-2 text-brand-900 sm:gap-3">
+          <div className="shrink-0 flex items-center gap-2 text-brand-900 sm:gap-3">
             <Link href="/cuenta" aria-label="Mi cuenta" className="rounded-full p-2 hover:bg-brand-900/5">
               <UserRound className="h-5 w-5" />
             </Link>

@@ -4,11 +4,13 @@ import Link from "next/link";
 import { clearCartAction, removeCartItemAction, updateCartItemAction } from "@/app/actions/cart";
 import { ButtonLink } from "@/components/ui/button";
 import { getCartDetail } from "@/lib/cart";
+import { getDefaultDeliveryShippingMethod } from "@/lib/shipping";
 import { formatCurrency } from "@/lib/utils";
 
 export default async function CartPage() {
   const cart = await getCartDetail();
-  const shippingEstimate = cart.items.length > 0 ? 6400 : 0;
+  const defaultShippingMethod = await getDefaultDeliveryShippingMethod();
+  const shippingEstimate = cart.items.length > 0 ? (defaultShippingMethod?.basePrice ?? 0) : 0;
   const total = cart.subtotalTransfer + shippingEstimate;
 
   if (cart.items.length === 0) {
@@ -91,6 +93,9 @@ export default async function CartPage() {
           </div>
           <div className="mt-6 rounded-[1.25rem] border border-white/12 bg-white/8 p-4 text-sm text-white/78">
             Ahorras {formatCurrency(cart.subtotalRegular - cart.subtotalTransfer)} si elegis transferencia.
+          </div>
+          <div className="mt-4 text-sm text-white/68">
+            Tambien podes retirar sin cargo en el showroom de Cordoba desde el checkout.
           </div>
           <ButtonLink href="/checkout" className="mt-6 w-full" variant="secondary">
             Ir al checkout

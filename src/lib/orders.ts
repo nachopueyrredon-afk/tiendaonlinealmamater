@@ -4,32 +4,56 @@ import { z } from "zod";
 
 import type { CartDetailedItem } from "@/types/store";
 import { prisma } from "@/lib/prisma";
+import { getShippingMethodBySlug } from "@/lib/shipping";
 
 export const checkoutSchema = z.object({
   firstName: z.string().min(2),
   lastName: z.string().min(2),
   email: z.string().email(),
   phone: z.string().min(6),
-  line1: z.string().min(4),
+  line1: z.string().optional(),
   line2: z.string().optional(),
-  city: z.string().min(2),
-  province: z.string().min(2),
-  postalCode: z.string().min(4),
-  shippingMethod: z.enum(["correo", "oca", "retiro"]),
+  city: z.string().optional(),
+  province: z.string().optional(),
+  postalCode: z.string().optional(),
+  shippingMethod: z.string().min(1),
   paymentMethod: z.enum(["mercadopago", "transferencia"]),
   notes: z.string().optional(),
 });
 
-function getShippingConfig(method: "correo" | "oca" | "retiro") {
-  if (method === "oca") {
-    return { carrier: ShippingCarrier.OCA, name: "OCA a domicilio", cost: 6900 };
+function getPickupAddress(payload: z.infer<typeof checkoutSchema>) {
+  return {
+    firstName: payload.firstName,
+    lastName: payload.lastName,
+    line1: "Showroom ALMA MATER",
+    line2: "Retiro presencial en Cordoba capital",
+    city: "Cordoba",
+    province: "Cordoba",
+    postalCode: "5000",
+    phone: payload.phone,
+  };
+}
+
+function getDeliveryAddress(payload: z.infer<typeof checkoutSchema>) {
+  const line1 = payload.line1?.trim() ?? "";
+  const city = payload.city?.trim() ?? "";
+  const province = payload.province?.trim() ?? "";
+  const postalCode = payload.postalCode?.trim() ?? "";
+
+  if (!line1 || !city || !province || !postalCode) {
+    throw new Error("Completa direccion, ciudad, provincia y codigo postal para envio a domicilio.");
   }
 
-  if (method === "retiro") {
-    return { carrier: ShippingCarrier.PICKUP, name: "Retiro acordado", cost: 0 };
-  }
-
-  return { carrier: ShippingCarrier.CORREO_ARGENTINO, name: "Correo Argentino a domicilio", cost: 6400 };
+  return {
+    firstName: payload.firstName,
+    lastName: payload.lastName,
+    line1,
+    line2: payload.line2,
+    city,
+    province,
+    postalCode,
+    phone: payload.phone,
+  };
 }
 
 export async function createOrderFromCheckout(input: z.infer<typeof checkoutSchema>, cartItems: CartDetailedItem[]) {
@@ -39,7 +63,18 @@ export async function createOrderFromCheckout(input: z.infer<typeof checkoutSche
     throw new Error("El carrito esta vacio");
   }
 
-  const shipping = getShippingConfig(payload.shippingMethod);
+  const shippingMethod = await getShippingMethodBySlug(payload.shippingMethod);
+
+  if (!shippingMethod || !shippingMethod.isActive) {
+    throw new Error("El metodo de envio seleccionado no esta disponible.");
+  }
+
+  const shipping = {
+    carrier: shippingMethod.carrier,
+    name: shippingMethod.name,
+    cost: shippingMethod.basePrice,
+    shippingMethodId: shippingMethod.id,
+  };
   const paymentMethod = payload.paymentMethod === "mercadopago" ? PaymentMethod.MERCADO_PAGO : PaymentMethod.BANK_TRANSFER;
   const subtotal = cartItems.reduce(
     (sum, item) =>
@@ -49,6 +84,8 @@ export async function createOrderFromCheckout(input: z.infer<typeof checkoutSche
   );
   const transferSavings = cartItems.reduce((sum, item) => sum + (item.lineRegularTotal - item.lineTransferTotal), 0);
   const orderNumber = `AM-${nanoid(8).toUpperCase()}`;
+
+  const addressData = shipping.carrier === ShippingCarrier.PICKUP ? getPickupAddress(payload) : getDeliveryAddress(payload);
 
   return prisma.$transaction(async (tx) => {
     const customer = await tx.customer.upsert({
@@ -69,14 +106,7 @@ export async function createOrderFromCheckout(input: z.infer<typeof checkoutSche
     const address = await tx.address.create({
       data: {
         customerId: customer.id,
-        firstName: payload.firstName,
-        lastName: payload.lastName,
-        line1: payload.line1,
-        line2: payload.line2,
-        city: payload.city,
-        province: payload.province,
-        postalCode: payload.postalCode,
-        phone: payload.phone,
+        ...addressData,
       },
     });
 
@@ -116,15 +146,17 @@ export async function createOrderFromCheckout(input: z.infer<typeof checkoutSche
             amount: subtotal + shipping.cost,
             metadata: {
               source: "checkout",
+              shippingMethodSlug: shippingMethod.slug,
             } as Prisma.JsonObject,
           },
         },
         shipments: {
           create: {
+            shippingMethodId: shipping.shippingMethodId,
             carrier: shipping.carrier,
             serviceName: shipping.name,
             cost: shipping.cost,
-            postalCode: payload.postalCode,
+            postalCode: addressData.postalCode,
             status: ShipmentStatus.QUOTED,
           },
         },

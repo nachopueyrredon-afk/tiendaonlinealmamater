@@ -229,15 +229,27 @@ async function main() {
   }
 
   await prisma.shippingMethod.upsert({
+    where: { slug: "envio-fijo" },
+    update: { name: "Envio fijo a domicilio", carrier: ShippingCarrier.CUSTOM, basePrice: 6400, isActive: true },
+    create: { name: "Envio fijo a domicilio", slug: "envio-fijo", carrier: ShippingCarrier.CUSTOM, basePrice: 6400, isActive: true },
+  });
+
+  await prisma.shippingMethod.upsert({
+    where: { slug: "retiro-showroom-cordoba" },
+    update: { name: "Retiro en showroom Cordoba", carrier: ShippingCarrier.PICKUP, basePrice: 0, isActive: true },
+    create: { name: "Retiro en showroom Cordoba", slug: "retiro-showroom-cordoba", carrier: ShippingCarrier.PICKUP, basePrice: 0, isActive: true },
+  });
+
+  await prisma.shippingMethod.upsert({
     where: { slug: "oca-domicilio" },
-    update: {},
-    create: { name: "OCA a domicilio", slug: "oca-domicilio", carrier: ShippingCarrier.OCA, basePrice: 6900 },
+    update: { isActive: false },
+    create: { name: "OCA a domicilio", slug: "oca-domicilio", carrier: ShippingCarrier.OCA, basePrice: 6900, isActive: false },
   });
 
   await prisma.shippingMethod.upsert({
     where: { slug: "correo-argentino-domicilio" },
-    update: {},
-    create: { name: "Correo Argentino a domicilio", slug: "correo-argentino-domicilio", carrier: ShippingCarrier.CORREO_ARGENTINO, basePrice: 6400 },
+    update: { isActive: false },
+    create: { name: "Correo Argentino a domicilio", slug: "correo-argentino-domicilio", carrier: ShippingCarrier.CORREO_ARGENTINO, basePrice: 6400, isActive: false },
   });
 
   await prisma.coupon.upsert({

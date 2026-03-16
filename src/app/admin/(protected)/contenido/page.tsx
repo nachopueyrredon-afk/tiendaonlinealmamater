@@ -4,8 +4,10 @@ import { ActionFeedback } from "@/components/admin/action-feedback";
 import { ConfirmSubmitButton } from "@/components/admin/confirm-submit-button";
 import { getAdminHomeBlocks } from "@/lib/admin";
 import { requireAdminPermission } from "@/lib/admin-session";
+import { getAdminShippingMethods } from "@/lib/shipping";
 import { getSitePages } from "@/lib/site-pages";
 
+import { saveShippingMethodAction } from "./actions";
 import { toggleHomeBlockActiveAction } from "./home/actions";
 
 export default async function AdminContentPage({
@@ -15,7 +17,7 @@ export default async function AdminContentPage({
 }) {
   await requireAdminPermission("content.manage");
   const params = await searchParams;
-  const [pages, blocks] = await Promise.all([getSitePages(), getAdminHomeBlocks()]);
+  const [pages, blocks, shippingMethods] = await Promise.all([getSitePages(), getAdminHomeBlocks(), getAdminShippingMethods()]);
   const activeBlocks = blocks.filter((block) => block.isActive).length;
 
   return (
@@ -60,6 +62,34 @@ export default async function AdminContentPage({
                 </form>
                 <Link href="/" className="text-brand-900/70">Ver home</Link>
               </div>
+            </article>
+          ))}
+        </div>
+      </div>
+      <div className="mt-10">
+        <p className="text-sm uppercase tracking-[0.22em] text-brand-700">Logistica y entrega</p>
+        <div className="mt-8 grid gap-4 md:grid-cols-2">
+          {shippingMethods.map((method) => (
+            <article key={method.id} className="rounded-[1.5rem] border border-brand-900/10 bg-paper p-6 shadow-soft">
+              <p className="text-sm uppercase tracking-[0.22em] text-brand-700">Metodo de envio</p>
+              <h2 className="mt-3 font-serif text-3xl text-brand-900">{method.name}</h2>
+              <p className="mt-3 text-sm leading-6 text-brand-900/66">{method.slug}</p>
+              <form action={saveShippingMethodAction} className="mt-5 space-y-4">
+                <input type="hidden" name="id" value={method.id} />
+                <label className="block text-sm text-brand-900/70">
+                  <span className="mb-2 block">Nombre visible</span>
+                  <input name="name" defaultValue={method.name} className="w-full rounded-[1rem] border border-brand-900/12 bg-white px-4 py-3 text-sm outline-none ring-brand-700/30 focus:ring-2" />
+                </label>
+                <label className="block text-sm text-brand-900/70">
+                  <span className="mb-2 block">Costo</span>
+                  <input name="basePrice" type="number" min={0} step={100} defaultValue={String(method.basePrice)} className="w-full rounded-[1rem] border border-brand-900/12 bg-white px-4 py-3 text-sm outline-none ring-brand-700/30 focus:ring-2" />
+                </label>
+                <label className="flex items-center gap-3 text-sm text-brand-900/70">
+                  <input type="checkbox" name="isActive" value="true" defaultChecked={method.isActive} />
+                  Visible en checkout
+                </label>
+                <button type="submit" className="text-sm text-brand-700">Guardar envio</button>
+              </form>
             </article>
           ))}
         </div>

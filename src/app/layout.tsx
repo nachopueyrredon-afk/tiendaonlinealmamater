@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Cormorant_Garamond, Manrope } from "next/font/google";
+import { EB_Garamond, Libre_Baskerville, Manrope } from "next/font/google";
 
 import { Footer } from "@/components/layout/footer";
 import { Header } from "@/components/layout/header";
@@ -12,10 +12,16 @@ const manrope = Manrope({
   subsets: ["latin"],
 });
 
-const cormorantGaramond = Cormorant_Garamond({
+const ebGaramond = EB_Garamond({
   variable: "--font-serif",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "800"],
+});
+
+const libreBaskerville = Libre_Baskerville({
+  variable: "--font-accent",
+  subsets: ["latin"],
+  weight: ["400", "700"],
 });
 
 export const metadata: Metadata = {
@@ -37,7 +43,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="es" className={`${manrope.variable} ${cormorantGaramond.variable}`}>
+    <html lang="es" className={`${manrope.variable} ${ebGaramond.variable} ${libreBaskerville.variable}`}>
       <body>
         <div className="min-h-screen">
           <Header />

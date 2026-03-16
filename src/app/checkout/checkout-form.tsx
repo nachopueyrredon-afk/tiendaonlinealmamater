@@ -1,17 +1,19 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/utils";
 import type { CartDetailedItem } from "@/types/store";
 
-const shippingOptions = [
-  { value: "correo", name: "Correo Argentino a domicilio", eta: "3 a 6 dias habiles", price: 6400 },
-  { value: "oca", name: "OCA a domicilio", eta: "2 a 5 dias habiles", price: 6900 },
-  { value: "retiro", name: "Retiro acordado", eta: "Coordinacion manual", price: 0 },
-] as const;
+type ShippingOption = {
+  id: string;
+  slug: string;
+  name: string;
+  carrier: string;
+  basePrice: number;
+};
 
 const paymentOptions = [
   { value: "mercadopago", name: "Mercado Pago", description: "Preparado para tarjeta, cuotas y preferencia externa." },
@@ -25,16 +27,29 @@ type CartSummary = {
   subtotalTransfer: number;
 };
 
-export function CheckoutForm({ cart }: { cart: CartSummary }) {
-  const [shippingMethod, setShippingMethod] = useState<(typeof shippingOptions)[number]["value"]>("correo");
+export function CheckoutForm({ cart, shippingMethods }: { cart: CartSummary; shippingMethods: ShippingOption[] }) {
+  const defaultShippingMethod = shippingMethods[0]?.slug ?? "envio-fijo";
+  const [shippingMethod, setShippingMethod] = useState(defaultShippingMethod);
   const [paymentMethod, setPaymentMethod] = useState<(typeof paymentOptions)[number]["value"]>("transferencia");
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<{ orderNumber?: string; error?: string } | null>(null);
 
-  const selectedShipping = shippingOptions.find((option) => option.value === shippingMethod) ?? shippingOptions[0];
-  const totalRegular = cart.subtotalRegular + selectedShipping.price;
-  const totalTransfer = cart.subtotalTransfer + selectedShipping.price;
+  const selectedShipping = shippingMethods.find((option) => option.slug === shippingMethod) ?? shippingMethods[0];
+  const isPickup = selectedShipping?.carrier === "PICKUP";
+  const shippingPrice = selectedShipping?.basePrice ?? 0;
+  const totalRegular = cart.subtotalRegular + shippingPrice;
+  const totalTransfer = cart.subtotalTransfer + shippingPrice;
   const effectiveTotal = paymentMethod === "transferencia" ? totalTransfer : totalRegular;
+
+  const shippingHelperText = useMemo(() => {
+    if (!selectedShipping) return "";
+
+    if (isPickup) {
+      return "Retiras sin cargo en el showroom de Cordoba capital, con coordinacion posterior.";
+    }
+
+    return "Costo fijo configurable desde admin, sin cotizacion automatica por carrier.";
+  }, [isPickup, selectedShipping]);
 
   async function handleSubmit(formData: FormData) {
     setPending(true);
@@ -93,26 +108,32 @@ export function CheckoutForm({ cart }: { cart: CartSummary }) {
 
         <CheckoutCard eyebrow="Paso 2" title="Direccion y envio" description="Defini la direccion completa y elegi la alternativa de entrega mas conveniente.">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field name="line1" label="Direccion" placeholder="Av. del Libertador 2400" className="sm:col-span-2" />
-            <Field name="city" label="Ciudad" placeholder="Buenos Aires" />
-            <Field name="province" label="Provincia" placeholder="Buenos Aires" />
-            <Field name="postalCode" label="Codigo postal" placeholder="1425" />
-            <Field name="line2" label="Departamento" placeholder="Opcional" />
+            <Field name="line1" label="Direccion" placeholder="Av. del Libertador 2400" className="sm:col-span-2" required={!isPickup} disabled={isPickup} />
+            <Field name="city" label="Ciudad" placeholder="Buenos Aires" required={!isPickup} disabled={isPickup} />
+            <Field name="province" label="Provincia" placeholder="Buenos Aires" required={!isPickup} disabled={isPickup} />
+            <Field name="postalCode" label="Codigo postal" placeholder="1425" required={!isPickup} disabled={isPickup} />
+            <Field name="line2" label="Departamento" placeholder="Opcional" required={false} />
           </div>
+          {isPickup ? (
+            <div className="mt-4 rounded-[1.3rem] border border-brand-900/10 bg-brand-900/[0.03] px-4 py-4 text-sm leading-6 text-brand-900/70">
+              Retiro en showroom de Cordoba capital. Una vez creada la orden, coordinas dia y horario por mensaje.
+            </div>
+          ) : null}
           <div className="mt-6 grid gap-3">
-            {shippingOptions.map((option) => (
-              <label key={option.value} className={`flex items-center justify-between rounded-[1.4rem] border px-5 py-4 shadow-soft transition ${shippingMethod === option.value ? "border-brand-900 bg-brand-900/5" : "border-brand-900/10 bg-white hover:border-brand-900/16"}`}>
+            {shippingMethods.map((option) => (
+              <label key={option.slug} className={`flex items-center justify-between rounded-[1.4rem] border px-5 py-4 shadow-soft transition ${shippingMethod === option.slug ? "border-brand-900 bg-brand-900/5" : "border-brand-900/10 bg-white hover:border-brand-900/16"}`}>
                 <div className="flex items-center gap-3">
-                  <input type="radio" name="shipping" checked={shippingMethod === option.value} onChange={() => setShippingMethod(option.value)} />
+                  <input type="radio" name="shipping" checked={shippingMethod === option.slug} onChange={() => setShippingMethod(option.slug)} />
                   <div>
                     <p className="font-medium text-brand-900">{option.name}</p>
-                    <p className="text-sm text-brand-900/65">{option.eta}</p>
+                    <p className="text-sm text-brand-900/65">{option.carrier === "PICKUP" ? "Retiro coordinado en showroom" : "Entrega a domicilio con costo fijo"}</p>
                   </div>
                 </div>
-                <span className="text-sm text-brand-900">{option.price === 0 ? "Sin cargo" : formatCurrency(option.price)}</span>
+                <span className="text-sm text-brand-900">{option.basePrice === 0 ? "Sin cargo" : formatCurrency(option.basePrice)}</span>
               </label>
             ))}
           </div>
+          <p className="mt-4 text-sm leading-6 text-brand-900/65">{shippingHelperText}</p>
         </CheckoutCard>
 
         <CheckoutCard eyebrow="Paso 3" title="Pago" description="Elegi como queres pagar y revisa el impacto inmediato en el total final.">
@@ -155,7 +176,7 @@ export function CheckoutForm({ cart }: { cart: CartSummary }) {
           </div>
           <div>
             <p className="ui-label text-[10px] text-white/55">Envio</p>
-            <p className="mt-2 text-sm text-white/80">{selectedShipping.name}</p>
+            <p className="mt-2 text-sm text-white/80">{selectedShipping?.name}</p>
           </div>
           <div>
             <p className="ui-label text-[10px] text-white/55">Pago</p>
@@ -183,7 +204,7 @@ export function CheckoutForm({ cart }: { cart: CartSummary }) {
           <div className="flex justify-between gap-4"><span>Items</span><span>{cart.count}</span></div>
           <div className="flex justify-between gap-4"><span>Subtotal regular</span><span>{formatCurrency(cart.subtotalRegular)}</span></div>
           <div className="flex justify-between gap-4"><span>Subtotal transferencia</span><span>{formatCurrency(cart.subtotalTransfer)}</span></div>
-          <div className="flex justify-between gap-4"><span>Envio</span><span>{formatCurrency(selectedShipping.price)}</span></div>
+          <div className="flex justify-between gap-4"><span>Envio</span><span>{formatCurrency(selectedShipping?.basePrice ?? 0)}</span></div>
           <div className="flex justify-between gap-4 border-t border-white/12 pt-4 text-base text-white"><span>Total elegido</span><span>{formatCurrency(effectiveTotal)}</span></div>
         </div>
         <div className="mt-6 rounded-[1.25rem] border border-white/12 bg-white/8 p-4 text-sm text-white/82">
@@ -220,11 +241,11 @@ function CheckoutCard({
   );
 }
 
-function Field({ name, label, placeholder, className, type = "text" }: { name: string; label: string; placeholder: string; className?: string; type?: string }) {
+function Field({ name, label, placeholder, className, type = "text", required = true, disabled = false }: { name: string; label: string; placeholder: string; className?: string; type?: string; required?: boolean; disabled?: boolean }) {
   return (
     <label className={className}>
       <span className="mb-2 block text-sm text-brand-900/75">{label}</span>
-      <input name={name} type={type} placeholder={placeholder} className="w-full rounded-[1rem] border border-brand-900/12 bg-white px-4 py-3 text-sm outline-none ring-brand-700/30 placeholder:text-brand-900/35 focus:ring-2" required={name !== "line2"} />
+      <input name={name} type={type} placeholder={placeholder} className="w-full rounded-[1rem] border border-brand-900/12 bg-white px-4 py-3 text-sm outline-none ring-brand-700/30 placeholder:text-brand-900/35 focus:ring-2 disabled:cursor-not-allowed disabled:bg-brand-900/[0.03]" required={required} disabled={disabled} />
     </label>
   );
 }

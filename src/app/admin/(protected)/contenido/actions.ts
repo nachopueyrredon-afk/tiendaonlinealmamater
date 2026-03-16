@@ -35,3 +35,26 @@ export async function saveSitePageAction(formData: FormData) {
   revalidatePath("/admin/contenido");
   redirect("/admin/contenido?feedback=site-page-saved");
 }
+
+export async function saveShippingMethodAction(formData: FormData) {
+  await requireAdminPermission("content.manage");
+
+  const id = String(formData.get("id") || "");
+  const name = String(formData.get("name") || "").trim();
+  const basePrice = Math.max(0, Number(formData.get("basePrice") || 0));
+  const isActive = String(formData.get("isActive") || "false") === "true";
+
+  if (!id || !name) {
+    throw new Error("Metodo de envio invalido.");
+  }
+
+  await prisma.shippingMethod.update({
+    where: { id },
+    data: { name, basePrice, isActive },
+  });
+
+  revalidatePath("/carrito");
+  revalidatePath("/checkout");
+  revalidatePath("/admin/contenido");
+  redirect("/admin/contenido?feedback=shipping-method-saved");
+}

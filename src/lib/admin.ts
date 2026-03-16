@@ -43,7 +43,11 @@ export async function getAdminOrders() {
     include: {
       customer: true,
       payments: true,
-      shipments: true,
+      shipments: {
+        include: {
+          shippingMethod: true,
+        },
+      },
       items: true,
       shippingAddress: true,
     },

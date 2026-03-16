@@ -1,3 +1,4 @@
+import { BrandLogo } from "@/components/layout/brand-logo";
 import { ButtonLink } from "@/components/ui/button";
 
 type HeroContent = {
@@ -22,6 +23,7 @@ export function Hero({ content }: { content?: HeroContent }) {
   return (
     <section className="mx-auto grid max-w-7xl gap-10 px-6 pb-20 pt-10 lg:grid-cols-[1.1fr_0.9fr] lg:px-8 lg:pt-16">
       <div className="flex flex-col justify-center">
+        <BrandLogo className="mb-7" />
         <span className="editorial-kicker mb-5 text-xs uppercase tracking-[0.35em] text-brand-700">{hero.eyebrow}</span>
         <h1 className="serif-title max-w-3xl text-5xl text-brand-900 sm:text-6xl lg:text-7xl">
           {hero.title}
@@ -72,11 +74,11 @@ export function Hero({ content }: { content?: HeroContent }) {
             <p className="eyebrow text-xs uppercase text-white/60">Propuesta comercial</p>
             <div className="mt-4 grid gap-4 sm:grid-cols-3">
               <div>
-                <p className="font-serif text-4xl">2</p>
+                <p className="font-serif text-4xl">02</p>
                 <p className="text-sm text-white/70">lineas de producto</p>
               </div>
               <div>
-                <p className="font-serif text-4xl">2</p>
+                <p className="font-serif text-4xl">2X</p>
                 <p className="text-sm text-white/70">precios por item</p>
               </div>
               <div>

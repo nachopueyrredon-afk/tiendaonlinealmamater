@@ -43,6 +43,11 @@ h3,
   font-weight: 500;
 }
 
+.brand-accent {
+  font-family: var(--font-accent), serif;
+  font-style: italic;
+}
+
 .ui-label {
   letter-spacing: 0.22em;
   text-transform: uppercase;

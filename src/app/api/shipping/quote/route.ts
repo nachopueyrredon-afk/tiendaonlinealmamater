@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
-import { quoteShipping } from "@/lib/integrations/shipping";
+import { getStoreShippingMethods } from "@/lib/shipping";
 
 const bodySchema = z.object({
   postalCode: z.string().min(4),
@@ -22,7 +22,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "invalid_payload", issues: parsed.error.flatten() }, { status: 400 });
   }
 
-  const quotes = await quoteShipping(parsed.data);
+  const methods = await getStoreShippingMethods();
+  const quotes = methods.map((method) => ({
+    carrier: method.carrier,
+    service: method.name,
+    etaDays: method.carrier === "PICKUP" ? 0 : 4,
+    price: method.basePrice,
+    raw: {
+      postalCode: parsed.data.postalCode,
+      slug: method.slug,
+    },
+  }));
 
   return NextResponse.json({ quotes });
 }
